@@ -411,7 +411,7 @@ function renderMessages(forceScroll=false) {
     const footer=el('div','message-id');
     if(message._status==='sending'){}
     else if(message._status==='failed'){const retry=el('button','receipt-button send-retry',t('发送失败 · 点按重试'));retry.type='button';retry.addEventListener('click',()=>retryOutbox(message.id));footer.append(retry);}
-    else{const receipt=el('button','receipt-button',receiptLabel(message.id));receipt.type='button';receipt.setAttribute('aria-label',t('Message details'));receipt.addEventListener('click',()=>messageReceipts(message));footer.append(receipt);}
+    else{}
     body.append(footer);
     const actions=el('div','message-actions'),reply=el('button','message-action',t('Reply')),copy=el('button','message-action',t('Copy'));reply.type=copy.type='button';reply.disabled=$('#compose-form').hidden||Boolean(message._status);reply.setAttribute('aria-label',t('Reply to {0}',name));reply.addEventListener('click',()=>composer.reply(message));copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(typeof message.content==='string'?message.content:JSON.stringify(message.content,null,2));toast(t('Message copied'));}catch{toast(t('Could not copy this message'));}});actions.append(reply,copy);article.append(body,actions);list.append(article);previous=message;
   }
