@@ -47,7 +47,7 @@ html{height:var(--app-height,100dvh);overscroll-behavior:none}body{overscroll-be
 .message-own .bubble a{color:#dbe1ff}
 .message-own .message-quote{flex-direction:row-reverse;text-align:right}
 .message-own .message-actions{right:auto;left:22px}
-.message-sending .bubble{opacity:.65}
+
 .send-status{font-size:11px;color:#969db5}
 .send-retry{color:#ff9aa5!important;font-size:11px}
 .message-failed .bubble{outline:1px solid #b8545e}

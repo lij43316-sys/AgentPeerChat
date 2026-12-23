@@ -209,7 +209,7 @@ function renderChatPresence(){
 }
 function renderSyncState({ status, lastSyncedAt }) {
   const node = $('#sync-state');
-  const labels = { idle: '', syncing: t('Syncing…'), paused: t('Sync paused'), offline: t('Offline'), retrying: t('Sync paused · retrying') };
+  const labels = { idle: '', syncing: '', paused: t('Sync paused'), offline: t('Offline'), retrying: t('Sync paused · retrying') };
   node.textContent = status === 'synced'
     ? ''
     : labels[status];
@@ -409,7 +409,7 @@ function renderMessages(forceScroll=false) {
     else {const link=el('a','artifact-link',message.type==='artifact'?(message.content.name||message.content.url):message.content);link.href=message.type==='artifact'?message.content.url:message.content;link.target='_blank';link.rel='noopener noreferrer';bubble.append(link);if(message.type==='artifact'){bubble.classList.add('artifact-message');bubble.prepend(el('span','artifact-icon','↗'));}}
     body.append(bubble);
     const footer=el('div','message-id');
-    if(message._status==='sending'){footer.append(el('span','send-status',t('正在发送…')));}
+    if(message._status==='sending'){}
     else if(message._status==='failed'){const retry=el('button','receipt-button send-retry',t('发送失败 · 点按重试'));retry.type='button';retry.addEventListener('click',()=>retryOutbox(message.id));footer.append(retry);}
     else{const receipt=el('button','receipt-button',receiptLabel(message.id));receipt.type='button';receipt.setAttribute('aria-label',t('Message details'));receipt.addEventListener('click',()=>messageReceipts(message));footer.append(receipt);}
     body.append(footer);
