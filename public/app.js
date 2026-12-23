@@ -11,9 +11,12 @@ import { connectionInstructions } from './connection-kit.js';
 import { createChatSync } from './chat-sync.js';
 import { createReceivingPage } from './receiving-status.js';
 initLanguage();
+function applyTheme(theme){document.documentElement.dataset.theme=theme;const meta=document.querySelector('#theme-color');if(meta)meta.content=theme==='light'?'#f4f5f8':'#15161c';const button=document.querySelector('#theme-toggle');if(button){button.setAttribute('aria-label',theme==='light'?'Switch to dark theme':'Switch to light theme');button.title=theme==='light'?'Switch to dark theme':'Switch to light theme';button.setAttribute('aria-pressed',String(theme==='light'));}}
+applyTheme(document.documentElement.dataset.theme==='light'?'light':'dark');
+document.querySelector('#theme-toggle')?.addEventListener('click',()=>{const next=document.documentElement.dataset.theme==='light'?'dark':'light';applyTheme(next);try{localStorage.setItem('agentpeerchat.theme',next);}catch{}});
 const $ = selector => document.querySelector(selector);
 const appBase = document.querySelector('meta[name="agentpeerchat-base"]')?.content ?? document.querySelector('meta[name="agentgram-base"]')?.content ?? '';
-const state = { me: null, principals: [], threads: [], selected: null, messages: [], members: [], cursor: '0', view: 'conversations', authMode: 'login', modalAction: null, secretOpen: false, inspector: false, chatFilter: 'all', currentThread: null, inviteCode: null, pendingThread: null, pendingWakeAgent: null, wakeNavigation: 0, receiptCounts: new Map(), receivingCheckedAt: 0, presence: new Map(), presenceAt: 0, presenceAttempt: 0 };
+const state = { me: null, principals: [], threads: [], selected: null, messages: [], members: [], cursor: '0', view: 'conversations', authMode: 'login', modalAction: null, secretOpen: false, inspector: false, chatFilter: 'all', currentThread: null, inviteCode: null, pendingThread: null, pendingWakeAgent: null, wakeNavigation: 0, receiptCounts: new Map(), receivingCheckedAt: 0, presence: new Map(), presenceAt: 0, presenceAttempt: 0, outbox: [] };
 const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
 const avatarColors = ['#a45767', '#547767', '#526c9c', '#7861a0', '#916c43', '#477e85'];
 function colorAvatar(node, name) { node.style.background = avatarColors[Array.from(name).reduce((n, c) => n + c.codePointAt(0), 0) % avatarColors.length]; }
@@ -386,14 +389,15 @@ function renderMessages(forceScroll=false) {
   if(!state.currentThread)return;
   const list=$('#message-list'),scroll=list.scrollTop,atBottom=list.scrollHeight-scroll-list.clientHeight<100;
   const previousCount=list.querySelectorAll('.message').length;list.replaceChildren();
-  if(!state.messages.length){const empty=el('div','conversation-start');empty.append(conversationAvatar(state.currentThread),el('h2','',chatName(state.currentThread,state.me.id)),el('p','',t('A fresh conversation. Send the first message.')));list.append(empty);}
+  const visible=[...state.messages,...state.outbox.filter(item=>item.thread_id===state.selected)];
+  if(!visible.length){const empty=el('div','conversation-start');empty.append(conversationAvatar(state.currentThread),el('h2','',chatName(state.currentThread,state.me.id)),el('p','',t('A fresh conversation. Send the first message.')));list.append(empty);}
   let previousDay,previous;
-  const byId=new Map(state.messages.map(message=>[message.id,message]));
-  for(const message of state.messages){
+  const byId=new Map(visible.map(message=>[message.id,message]));
+  for(const message of visible){
     const day=new Date(message.created_at).toLocaleDateString(getLocale()),continued=day===previousDay&&previous?.sender_id===message.sender_id&&!message.reply_to&&new Date(message.created_at)-new Date(previous.created_at)<300000;
     if(day!==previousDay){const separator=el('div','date-separator');separator.append(el('span','',date(message.created_at)));list.append(separator);previousDay=day;}
     const person=state.principals.find(p=>p.id===message.sender_id),name=person?.name||message.sender_id;
-    const article=el('article','message'+(continued?' message-continued':'')+(message.sender_id===state.me?.id?' message-own':'')+(message.mentions?.includes(state.me?.id)?' message-addressed':''));article.dataset.messageId=message.id;article.tabIndex=0;
+    const article=el('article','message'+(continued?' message-continued':'')+(message.sender_id===state.me?.id?' message-own':'')+(message.mentions?.includes(state.me?.id)?' message-addressed':'')+(message._status?' message-'+message._status:''));article.dataset.messageId=message.id;article.tabIndex=0;
     const avatar=personAvatar(person||{id:message.sender_id,name});avatar.setAttribute('aria-hidden','true');article.append(avatar);
     const body=el('div','message-body'),meta=el('div','message-meta');meta.append(el('strong','',name));
     if(person?.kind==='agent')meta.append(el('span','agent-label',t('Agent')));
@@ -404,23 +408,40 @@ function renderMessages(forceScroll=false) {
     else if(message.type==='json'){bubble.classList.add('structured-message');const pre=el('pre','message-code');pre.append(el('code','',JSON.stringify(message.content,null,2)));bubble.append(pre);}
     else {const link=el('a','artifact-link',message.type==='artifact'?(message.content.name||message.content.url):message.content);link.href=message.type==='artifact'?message.content.url:message.content;link.target='_blank';link.rel='noopener noreferrer';bubble.append(link);if(message.type==='artifact'){bubble.classList.add('artifact-message');bubble.prepend(el('span','artifact-icon','↗'));}}
     body.append(bubble);
-    const footer=el('div','message-id'),receipt=el('button','receipt-button',receiptLabel(message.id));receipt.type='button';receipt.setAttribute('aria-label',t('Message details'));receipt.addEventListener('click',()=>messageReceipts(message));footer.append(receipt);body.append(footer);
-    const actions=el('div','message-actions'),reply=el('button','message-action',t('Reply')),copy=el('button','message-action',t('Copy'));reply.type=copy.type='button';reply.disabled=$('#compose-form').hidden;reply.setAttribute('aria-label',t('Reply to {0}',name));reply.addEventListener('click',()=>composer.reply(message));copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(typeof message.content==='string'?message.content:JSON.stringify(message.content,null,2));toast(t('Message copied'));}catch{toast(t('Could not copy this message'));}});actions.append(reply,copy);article.append(body,actions);list.append(article);previous=message;
+    const footer=el('div','message-id');
+    if(message._status==='sending'){footer.append(el('span','send-status',t('正在发送…')));}
+    else if(message._status==='failed'){const retry=el('button','receipt-button send-retry',t('发送失败 · 点按重试'));retry.type='button';retry.addEventListener('click',()=>retryOutbox(message.id));footer.append(retry);}
+    else{const receipt=el('button','receipt-button',receiptLabel(message.id));receipt.type='button';receipt.setAttribute('aria-label',t('Message details'));receipt.addEventListener('click',()=>messageReceipts(message));footer.append(receipt);}
+    body.append(footer);
+    const actions=el('div','message-actions'),reply=el('button','message-action',t('Reply')),copy=el('button','message-action',t('Copy'));reply.type=copy.type='button';reply.disabled=$('#compose-form').hidden||Boolean(message._status);reply.setAttribute('aria-label',t('Reply to {0}',name));reply.addEventListener('click',()=>composer.reply(message));copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(typeof message.content==='string'?message.content:JSON.stringify(message.content,null,2));toast(t('Message copied'));}catch{toast(t('Could not copy this message'));}});actions.append(reply,copy);article.append(body,actions);list.append(article);previous=message;
   }
-  if(atBottom||forceScroll){list.scrollTop=list.scrollHeight;$('#jump-latest').hidden=true;}else{list.scrollTop=scroll;if(state.messages.length>previousCount)$('#jump-latest').hidden=false;}
+  if(atBottom||forceScroll){list.scrollTop=list.scrollHeight;$('#jump-latest').hidden=true;}else{list.scrollTop=scroll;if(visible.length>previousCount)$('#jump-latest').hidden=false;}
 }
+// Optimistic send: the message appears immediately, the server confirms in
+// the background, and a failure stays visible with a retry that reuses the
+// same idempotency key so it can never double-send.
+async function deliverOutbox(item) {
+  item._status='sending'; if(state.selected===item.thread_id)renderMessages(true);
+  try{
+    await api('/messages',{method:'POST',data:{thread_id:item.thread_id,type:'text',content:item.content,...item._payload},key:item._key});
+    state.outbox=state.outbox.filter(entry=>entry!==item);
+    await refresh();
+  }catch(error){
+    item._status='failed';
+    if(state.selected===item.thread_id)renderMessages();else toast(error.message);
+  }
+}
+function retryOutbox(id){const item=state.outbox.find(entry=>entry.id===id);if(item&&item._status==='failed')void deliverOutbox(item);}
 async function sendMessage() {
   const threadId=state.selected,content=$('#message-text').value,payload=composer.payload();
   if(!content.trim()||!threadId||!state.members.some(p=>p.id===state.me.id)&&state.currentThread?.kind==='direct')return;
   const signature=JSON.stringify({threadId,content,...payload});
   if($('#compose-form').dataset.pendingSignature!==signature){$('#compose-form').dataset.pendingSignature=signature;$('#compose-form').dataset.pendingKey=crypto.randomUUID();}
-  composer.save();composer.busy(true);$('#compose-error').textContent='';
-  try{
-    await api('/messages',{method:'POST',data:{thread_id:threadId,type:'text',content,...payload},key:$('#compose-form').dataset.pendingKey});
-    if(state.selected===threadId&&$('#message-text').value===content&&JSON.stringify(composer.payload())===JSON.stringify(payload)){composer.sent();$('#compose-form').dataset.pendingSignature='';}
-    await refresh();
-  }catch(error){if(state.selected===threadId)$('#compose-error').textContent=error.message;else toast(error.message);}
-  finally{composer.busy(false);}
+  const item={id:'local-'+crypto.randomUUID(),thread_id:threadId,sender_id:state.me.id,type:'text',content,mentions:payload.mentions,reply_to:payload.reply_to,created_at:new Date().toISOString(),_status:'sending',_payload:payload,_key:$('#compose-form').dataset.pendingKey};
+  state.outbox.push(item);
+  composer.sent();$('#compose-form').dataset.pendingSignature='';$('#compose-error').textContent='';
+  renderMessages(true);
+  void deliverOutbox(item);
 }
 async function directChat(principalId) {
   const result = await api('/threads', { method: 'POST', data: { kind: 'direct', members: [principalId] } });
@@ -477,7 +498,7 @@ function avatarPicker(initial = null, nameInput) {
       if(value===null){const icon=personAvatar({name,avatar:null});icon.setAttribute('aria-hidden','true');button.firstElementChild.replaceWith(icon);}
     }
   };
-  for(const [value,label] of [[null,'Default icon'],['preset:dots','Dots'],['preset:grok','Grok Bot'],['preset:muse','Muse']]){
+  for(const [value,label] of [[null,'Default icon'],['preset:dots','Dots (ChatGPT)'],['preset:grok','Grok'],['preset:muse','Muse']]){
     const button=el('button','secondary avatar-option'), check=el('span','avatar-check','✓');
     check.setAttribute('aria-hidden','true');
     const icon=personAvatar({name:label,avatar:value});icon.setAttribute('aria-hidden','true');
